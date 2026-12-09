@@ -54,6 +54,9 @@ endif()
 if(CHDMAN_SIMD_X86)
     include(FetchContent)
     set(ZLIB_COMPAT ON CACHE BOOL "" FORCE)
+    # Windows' FindZLIB can define concrete zlib/zlibstatic targets; zlib-ng's
+    # compatibility aliases would collide with them.
+    set(ZLIB_ALIASES OFF CACHE BOOL "" FORCE)
     set(ZLIB_SYMBOL_PREFIX "zng_" CACHE STRING "" FORCE)
     set(ZLIB_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
     set(WITH_GTEST OFF CACHE BOOL "" FORCE)
