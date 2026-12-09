@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CMAKE_BUILD_TYPE: Release
+
+jobs:
+  verify:
+    name: Byte-identical verification
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zlib1g-dev python3
+      - name: Build chdman-simd
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
+      - name: Build same-flags reference
+        run: |
+          git clone --depth 1 --branch v1.0.0 https://github.com/OpenROMs/chdman.git ref-src
+          cmake -S ref-src -B ref-build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS=-DLSB_FIRST -DCMAKE_CXX_FLAGS=-DLSB_FIRST
+          cmake --build ref-build --parallel
+      - name: Run byte-identical verification
+        env:
+          CHDMAN_REF: ref-build/chdman
+          CHDMAN_SIMD: build/chdman-simd
+        run: ./scripts/verify-byte-identical.sh
+
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-22.04
+          - name: macos-x86_64
+            os: macos-15-intel
+          - name: windows-x86_64
+            os: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zlib1g-dev
+      - name: Configure (Unix)
+        if: runner.os != 'Windows'
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build (Unix)
+        if: runner.os != 'Windows'
+        run: cmake --build build --parallel
+      - name: Smoke test (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          set -eu
+          ./build/chdman-simd --help 2>&1 | grep -q "chdman-simd"
+          work="$(mktemp -d)"
+          head -c 1048576 /dev/urandom > "$work/raw.bin"
+          ./build/chdman-simd createraw -i "$work/raw.bin" -o "$work/raw.chd" -us 512 -c zlib -f
+          ./build/chdman-simd verify -i "$work/raw.chd" | grep -q "Overall SHA1 verification successful"
+          ./build/chdman-simd extractraw -i "$work/raw.chd" -o "$work/back.bin" -f
+          cmp "$work/raw.bin" "$work/back.bin"
+          rm -rf "$work"
+      - name: Configure (Windows)
+        if: runner.os == 'Windows'
+        run: cmake -B build -A x64
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        run: cmake --build build --config Release --parallel
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = "build\Release\chdman-simd.exe"
+          $help = & $exe --help 2>&1 | Out-String
+          if ($help -notmatch 'chdman-simd') { Write-Error '--help failed'; exit 1 }
+          $work = Join-Path $env:RUNNER_TEMP "chdsimd-test"
+          New-Item -ItemType Directory -Force $work | Out-Null
+          $bytes = New-Object byte[] 1048576
+          (New-Object System.Random 42).NextBytes($bytes)
+          [IO.File]::WriteAllBytes("$work\raw.bin", $bytes)
+          & $exe createraw -i "$work\raw.bin" -o "$work\raw.chd" -us 512 -c zlib -f
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $verify = & $exe verify -i "$work\raw.chd" 2>&1 | Out-String
+          if ($verify -notmatch 'Overall SHA1 verification successful') { Write-Error 'verify failed'; exit 1 }
+          & $exe extractraw -i "$work\raw.chd" -o "$work\back.bin" -f
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $a = (Get-FileHash "$work\raw.bin" -Algorithm SHA256).Hash
+          $b = (Get-FileHash "$work\back.bin" -Algorithm SHA256).Hash
+          if ($a -ne $b) { Write-Error 'round-trip mismatch'; exit 1 }

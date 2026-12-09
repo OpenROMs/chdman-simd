@@ -1,0 +1,15 @@
+/build/
+*.o
+/build-win/
+/dist/
+*.zip
+*.tar.gz
+build-*/
+*.obj
+*.exe
+*.pdb
+*.ilk
+*.chd
+testdata/
+verify-work/
+.DS_Store
