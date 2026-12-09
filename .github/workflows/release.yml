@@ -14,7 +14,8 @@ env:
 jobs:
   verify:
     name: Byte-identical verification
-    runs-on: ubuntu-22.04
+    # The official v1.0.0 binary needs GLIBC_2.38, so run where it can execute.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
