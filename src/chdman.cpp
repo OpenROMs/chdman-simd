@@ -3580,61 +3580,60 @@ static void do_list_templates(parameters_map &params)
 #define CHDMAN_SIMD_VERSION "dev"
 #endif
 
+struct cpuid_result { unsigned int eax, ebx, ecx, edx; };
+
+static cpuid_result cpuid_leaf(unsigned int leaf, unsigned int subleaf)
+{
+#if defined(_MSC_VER)
+        int regs[4] = { 0 };
+        __cpuidex(regs, static_cast<int>(leaf), static_cast<int>(subleaf));
+        return { static_cast<unsigned int>(regs[0]), static_cast<unsigned int>(regs[1]),
+                 static_cast<unsigned int>(regs[2]), static_cast<unsigned int>(regs[3]) };
+#else
+        cpuid_result result = { 0, 0, 0, 0 };
+        __get_cpuid_count(leaf, subleaf, &result.eax, &result.ebx, &result.ecx, &result.edx);
+        return result;
+#endif
+}
+
 static std::string simd_active_string()
 {
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
-        unsigned int eax = 0, ebx = 0, ecx = 0, edx = 0;
-        bool have_sse2 = false, have_ssse3 = false;
-        bool have_avx2 = false, have_shani = false, osavx = false;
+        cpuid_result const leaf1 = cpuid_leaf(1, 0);
 
-#if defined(_MSC_VER)
-        int regs[4] = { 0 };
-        __cpuid(regs, 1);
-        eax = regs[0]; ebx = regs[1]; ecx = regs[2]; edx = regs[3];
-#else
-        if (__get_cpuid(1, &eax, &ebx, &ecx, &edx))
-        {
-#endif
-                have_sse2  = (edx & (1U << 26)) != 0;
-                have_ssse3 = (ecx & (1U <<  9)) != 0;
+        bool have_sse2  = (leaf1.edx & (1U << 26)) != 0;
+        bool have_ssse3 = (leaf1.ecx & (1U <<  9)) != 0;
+        bool have_avx2  = false;
+        bool have_shani = false;
+        bool osavx      = false;
 
-                bool const osxsave = (ecx & (1U << 27)) != 0;
-                bool const cpuid_avx = (ecx & (1U << 28)) != 0;
-                if (osxsave && cpuid_avx)
-                {
-#if defined(_MSC_VER)
-                        unsigned long long const xcr0 = _xgetbv(0);
-                        osavx = (xcr0 & 0x6U) == 0x6U;
-#else
-                        uint32_t xcr0_lo = 0, xcr0_hi = 0;
-                        __asm__ volatile("xgetbv" : "=a"(xcr0_lo), "=d"(xcr0_hi) : "c"(0U));
-                        osavx = (xcr0_lo & 0x6U) == 0x6U;
-#endif
-                }
-#if defined(_MSC_VER)
-        __cpuidex(regs, 7, 0);
-        ebx = regs[1];
-#else
-        }
-        if (__get_cpuid_count(7, 0, &eax, &ebx, &ecx, &edx))
+        bool const osxsave  = (leaf1.ecx & (1U << 27)) != 0;
+        bool const cpuid_avx = (leaf1.ecx & (1U << 28)) != 0;
+        if (osxsave && cpuid_avx)
         {
+#if defined(_MSC_VER)
+                unsigned long long const xcr0 = _xgetbv(0);
+                osavx = (xcr0 & 0x6U) == 0x6U;
+#else
+                uint32_t xcr0_lo = 0, xcr0_hi = 0;
+                __asm__ volatile("xgetbv" : "=a"(xcr0_lo), "=d"(xcr0_hi) : "c"(0U));
+                osavx = (xcr0_lo & 0x6U) == 0x6U;
 #endif
-                have_shani = (ebx & (1U << 29)) != 0;
-                have_avx2  = osavx && ((ebx & (1U << 5)) != 0);
         }
+
+        cpuid_result const leaf7 = cpuid_leaf(7, 0);
+        have_shani = (leaf7.ebx & (1U << 29)) != 0;
+        have_avx2  = osavx && ((leaf7.ebx & (1U << 5)) != 0);
 
         // Report only paths that this binary actually contains. The CPU may
         // support an extension that the compiler was not asked to emit.
-#if defined(CHDMAN_SIMD_COMPILED_SSSE3) && CHDMAN_SIMD_COMPILED_SSSE3
-#else
+#if !defined(CHDMAN_SIMD_COMPILED_SSSE3) || !CHDMAN_SIMD_COMPILED_SSSE3
         have_ssse3 = false;
 #endif
-#if defined(CHDMAN_SIMD_COMPILED_AVX2) && CHDMAN_SIMD_COMPILED_AVX2
-#else
+#if !defined(CHDMAN_SIMD_COMPILED_AVX2) || !CHDMAN_SIMD_COMPILED_AVX2
         have_avx2 = false;
 #endif
-#if defined(CHDMAN_SIMD_COMPILED_SHANI) && CHDMAN_SIMD_COMPILED_SHANI
-#else
+#if !defined(CHDMAN_SIMD_COMPILED_SHANI) || !CHDMAN_SIMD_COMPILED_SHANI
         have_shani = false;
 #endif
 
@@ -3651,7 +3650,6 @@ static std::string simd_active_string()
         return "[SIMD: not available on this architecture]";
 #endif
 }
-
 
 //-------------------------------------------------
 //  main - entry point
