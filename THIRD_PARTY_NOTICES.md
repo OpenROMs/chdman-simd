@@ -12,10 +12,10 @@ each source file.
 
 ## CHDMAN_SIMD patchset
 
-Copyright (c) 2026 Grouik (ClausValcaTD).
+Copyright (c) 2026 Grouik (grouik1er-coder).
 BSD-2-Clause repository license; modifications to MAME files are released
 under the host files' BSD-3-Clause terms.
-https://github.com/ClausValcaTD/chdman-simd
+https://github.com/grouik1er-coder/chdman-simd
 
 ## zlib-ng
 
