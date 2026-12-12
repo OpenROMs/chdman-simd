@@ -17,7 +17,7 @@ This repository is a clean standalone port, **not a GitHub fork**. It combines:
 | Component | Source | Notes |
 |---|---|---|
 | Base `chdman` | [MAME 0.289](https://github.com/mamedev/mame/tree/mame0289) via [`OpenROMs/chdman` v1.0.0](https://github.com/OpenROMs/chdman/tree/v1.0.0) (commit `d513f7f`) | MAME source extraction; per-file BSD-3-Clause headers retained |
-| SIMD/pipeline patchset | [`ClausValcaTD/chdman-simd`](https://github.com/ClausValcaTD/chdman-simd) (commit `08ea73e`) by **Grouik** | Original MAME **0.286** patchset, ported to the 0.289 layout |
+| SIMD/pipeline patchset | [`grouik1er-coder/chdman-simd`](https://github.com/grouik1er-coder/chdman-simd) | Original MAME **0.286** patchset, ported to the 0.289 layout |
 | `zlib-ng` | [zlib-ng 2.3.3](https://github.com/zlib-ng/zlib-ng) | Inflate only, see below |
 | 7-Zip LZMA SDK | [7-Zip SDK](https://www.7-zip.org/sdk.html) | Already vendored by MAME; public domain |
 | FLAC / zstd / utf8proc | Vendored by MAME | See `LICENSES.md` |
